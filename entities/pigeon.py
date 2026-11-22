@@ -7,6 +7,7 @@ class Pigeon(Bird):
         self.perception_radius = 50.0
         self.separation_radius = 15.0
         self.max_force = 0.5
+        #behavior weights
         self.w_separation = 1.5
         self.w_alignment = 1.0
         self.w_cohesion = 1.0
@@ -23,13 +24,13 @@ class Pigeon(Bird):
         return total
 
 
-    def alignment(self, neighbours):
+    def alignment(self, neighbours): #steers the pigeon toward the average velocity of nearby pigeons so they fly in the same general direction
         if len(neighbours) == 0:
             return np.zeros(2)
         return np.mean([pig.velocity for pig in neighbours], axis=0) - self.velocity
     
 
-    def cohesion(self, neighbours):
+    def cohesion(self, neighbours): #steers the pigeon toward the average position (center of the nearby group) so birds don't get isolated
         if len(neighbours) == 0:
             return np.zeros(2)
         return np.mean([pig.position for pig in neighbours], axis=0) - self.position
@@ -50,7 +51,7 @@ class Pigeon(Bird):
 
         return total + world.boundary_force(self)
     
-    def seek_food(self, breadcrumbs):
+    def seek_food(self, breadcrumbs): #returns unit vector pointing toward nearest breadcrumb within perception radius
         nearest = None
         nearest_dist = self.perception_radius
 
