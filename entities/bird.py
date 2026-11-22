@@ -5,7 +5,7 @@ class Bird:
         self.position = np.array(position, dtype = float)
         self.velocity = np.array(velocity, dtype = float)
         self.max_speed = max_speed
-        self.heading = 0.0
+        self.heading = 0.0 #flight angle in radians
 
     def limit_speed(self): 
         current_speed = np.linalg.norm(self.velocity)
