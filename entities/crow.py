@@ -13,13 +13,19 @@ class Crow(Bird):
         if not world.pigeons: #if pigeon list is empty
             return world.boundary_force(self)
 
-        nearest_pigeon = min(
-            world.pigeons,
-            key=lambda p: np.linalg.norm(p.position - self.position),
-        )
-        to_target = nearest_pigeon.position - self.position
-        dist = np.linalg.norm(to_target)
+        nearest_pigeon = None
+        min_dist = float("inf")
 
+        for p in world.pigeons:
+            dist = np.linalg.norm(p.position - self.position)
+            if dist < min_dist:
+                min_dist = dist
+                nearest_pigeon = p
+
+        to_target = nearest_pigeon.position - self.position
+        dist = min_dist
+
+        #how the crow steers (desired acceleration vector) depending on whether the closest pigeon is inside chasing range or farther away
         if 0 < dist < self.chase_radius:
             desired = (to_target / dist) * self.max_force
         else:

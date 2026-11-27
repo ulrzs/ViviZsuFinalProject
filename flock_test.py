@@ -1,5 +1,6 @@
 import numpy as np
 from entities.pigeon import Pigeon
+from entities.crow import Crow
 from sim.world import World
 
 rng = np.random.default_rng(42)  # fixed seed so runs are identical
@@ -26,6 +27,12 @@ world = World()
 world.pigeons = pigeons
 food_pos = np.array([100.0, 100.0])
 
+# Create the crow and attach it to the world
+crow_pos = rng.uniform(0, 100, size=2)
+crow_vel = rng.uniform(-2, 2, size=2)
+crow = Crow(crow_pos, crow_vel)
+world.crow = crow
+
 
 def average_spread(flock):
     center = np.mean([p.position for p in flock], axis=0)
@@ -51,6 +58,7 @@ for step in range(steps):
     accels = []
     for p in pigeons:
         accels.append(p.compute_acceleration(world))
+    crow_acc = crow.compute_acceleration(world)
 
     # Phase 2: apply them
     for p, acc in zip(pigeons, accels):
@@ -58,6 +66,11 @@ for step in range(steps):
         p.limit_speed()
         p.position += p.velocity * dt
         p.update_heading()
+
+    crow.velocity += crow_acc * dt
+    crow.limit_speed()
+    crow.position += crow.velocity * dt
+    crow.update_heading()        
 
     # Phase 2b: eating and cleanup (temporary print to compare with earlier runs)
     crumbs_before = len(world.breadcrumbs)
@@ -73,4 +86,9 @@ for step in range(steps):
     if step % 50 == 0:
         avg_speed = np.mean([np.linalg.norm(p.velocity) for p in pigeons])
         lonely = sum(1 for p in pigeons if len(world.get_neighbours(p)) == 0)
+
+        min_dist = min(np.linalg.norm(p.position - crow.position) for p in pigeons) if pigeons else float("inf")
+        crow_state = "chasing" if min_dist < crow.chase_radius else "patrol"
+
         print(f"step {step:3d}  spread = {average_spread(pigeons):.2f}  speed = {avg_speed:.2f}  order = {order_parameter(pigeons):.2f}  alone = {lonely}  crumbs = {len(world.breadcrumbs)}")
+        print(f"          crow pos = ({crow.position[0]:.1f}, {crow.position[1]:.1f})  state = {crow_state}  nearest pigeon = {min_dist:.1f}")

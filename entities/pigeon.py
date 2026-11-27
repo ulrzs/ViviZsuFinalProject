@@ -6,12 +6,15 @@ class Pigeon(Bird):
         super().__init__(position, velocity, max_speed) # runs Birds setup first so pos, vel, max_s and heading already exist
         self.perception_radius = 50.0
         self.separation_radius = 15.0
+        self.evade_radius = 40.0 
         self.max_force = 0.5
         #behavior weights
         self.w_separation = 1.5
         self.w_alignment = 1.0
         self.w_cohesion = 1.0
         self.w_food = 0.0
+        self.w_crow = 4.0 #crow evasion weight
+        
 
 
     def separation(self, neighbours): # to avoid crowding push yourself this way, just gives the desired direction
@@ -42,8 +45,8 @@ class Pigeon(Bird):
         ali = self.alignment(neighbours)
         coh = self.cohesion(neighbours)
         food = self.seek_food(world.breadcrumbs)
-
-        total = (self.w_separation * sep + self.w_alignment * ali + self.w_cohesion * coh + self.w_food * food)
+        evade = self.evade_crow(world.crow)
+        total = (self.w_separation * sep + self.w_alignment * ali + self.w_cohesion * coh + self.w_food * food + self.w_crow * evade)
                 
         force_length = np.linalg.norm(total)
         if force_length > self.max_force:
@@ -65,5 +68,18 @@ class Pigeon(Bird):
             return np.zeros(2)
             
         return (nearest.position - self.position) / nearest_dist
+
+    def evade_crow(self, crow):
+        if crow is None:
+            return np.zeros(2)
+
+        offset = self.position - crow.position #pig-crow: vector pointing away from crow to pigeon
+        dist = np.linalg.norm(offset)
+
+        if 0 < dist < self.evade_radius:
+            return offset / (dist ** 2) #inverse square repulsion force to steer away from the crow (like separation)
+
+        return np.zeros(2) #if crow is outside the evade radius, no force is applied
+
 
 
