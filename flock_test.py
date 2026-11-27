@@ -6,32 +6,48 @@ from sim.world import World
 rng = np.random.default_rng(42)  # fixed seed so runs are identical
 
 N = 20
-dt = 1.0
+dt = 0.65
 steps = 500
+noise_strength = 0.07
 
-# Create the flock
+# Create the world and give it the tuned boundary settings from main.py
+world = World(size=200.0, margin=20.0, boundary_strength=0.45)
+
+# Create the flock with parameters matching main.py
 pigeons = []
 for _ in range(N):
-    pos = rng.uniform(0, 100, size=2)
-    vel = rng.uniform(-2, 2, size=2)
-    pigeons.append(Pigeon(pos, vel))
+    pos = rng.uniform(55.0, 145.0, size=2)
+    angle = rng.uniform(0.0, 2.0 * np.pi)
+    speed = rng.uniform(1.0, 2.0)
+    vel = np.array([np.cos(angle), np.sin(angle)]) * speed
 
-# Set weights AFTER the pigeons exist
-for p in pigeons:
-    p.w_separation = 30.0
-    p.w_cohesion = 0.02
-    p.w_food = 3.0
-
-# Create the world and give it the flock
-world = World()
+    p = Pigeon(pos, vel, max_speed=2.2)
+    p.max_force = 0.3
+    p.perception_radius = 70.0
+    p.separation_radius = 15.0
+    p.evade_radius = 45.0
+    p.w_separation = 16.0
+    p.w_alignment = 0.35
+    p.w_cohesion = 0.035
+    p.w_food = 9.0
+    p.w_crow = 55.0
+    p.update_heading()
+    pigeons.append(p)
 world.pigeons = pigeons
+
 food_pos = np.array([100.0, 100.0])
 
 # Create the crow and attach it to the world
-crow_pos = rng.uniform(0, 100, size=2)
-crow_vel = rng.uniform(-2, 2, size=2)
-crow = Crow(crow_pos, crow_vel)
+crow_pos = rng.uniform(30.0, 170.0, size=2)
+crow_angle = rng.uniform(0.0, 2.0 * np.pi)
+crow_vel = np.array([np.cos(crow_angle), np.sin(crow_angle)]) * 2.0
+crow = Crow(crow_pos, crow_vel, max_speed=2.7, chase_radius=75.0, patrol_weight=0.25)
+crow.max_force = 0.3
+crow.update_heading()
 world.crow = crow
+
+# Build the k-d tree once for the initial positions before the loop starts
+world.build_neighbour_tree()
 
 
 def average_spread(flock):
@@ -55,24 +71,41 @@ for step in range(steps):
         world.add_breadcrumb(food_pos)
 
     # Phase 1: compute every acceleration BEFORE moving anyone
-    accels = []
-    for p in pigeons:
-        accels.append(p.compute_acceleration(world))
-    crow_acc = crow.compute_acceleration(world)
+    accels = [
+        p.compute_acceleration(world) + rng.normal(0.0, noise_strength, size=2)
+        for p in pigeons
+    ]
+    crow_acc = (
+        crow.compute_acceleration(world) + rng.normal(0.0, noise_strength * 0.6, size=2)
+        if crow is not None
+        else None
+    )
 
-    # Phase 2: apply them
+    # Phase 2: apply them and clamp positions inside the arena
     for p, acc in zip(pigeons, accels):
         p.velocity += acc * dt
+        if crow is not None:
+            offset = p.position - crow.position
+            dist = float(np.linalg.norm(offset))
+            if 0.0 < dist < 28.0:
+                away = offset / dist
+                p.velocity += away * 0.22
         p.limit_speed()
         p.position += p.velocity * dt
+        p.position = np.clip(p.position, 2.0, world.size - 2.0)
         p.update_heading()
 
-    crow.velocity += crow_acc * dt
-    crow.limit_speed()
-    crow.position += crow.velocity * dt
-    crow.update_heading()        
+    if crow is not None and crow_acc is not None:
+        crow.velocity += crow_acc * dt
+        crow.limit_speed()
+        crow.position += crow.velocity * dt
+        crow.position = np.clip(crow.position, 2.0, world.size - 2.0)
+        crow.update_heading()
 
-    # Phase 2b: eating and cleanup (temporary print to compare with earlier runs)
+    # Rebuild the k-d tree once per step after positions update
+    world.build_neighbour_tree()
+
+    # Phase 2b: eating and cleanup
     crumbs_before = len(world.breadcrumbs)
     world.update_breadcrumbs(dt)
     if len(world.breadcrumbs) < crumbs_before:

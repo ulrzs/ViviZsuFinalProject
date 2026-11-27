@@ -22,21 +22,26 @@ class Pigeon(Bird):
         for pig in neighbours:
             offset = self.position - pig.position
             dist = np.linalg.norm(offset)
-            if 0 < dist < self.separation_radius:      
-                total += offset / dist**2
+            if 0 < dist < self.separation_radius:
+                # Stronger push as dist -> 0, smooth 0 at separation_radius
+                strength = (self.separation_radius - dist) / self.separation_radius
+                total += (offset / dist) * strength
         return total
-
 
     def alignment(self, neighbours): #steers the pigeon toward the average velocity of nearby pigeons so they fly in the same general direction
         if len(neighbours) == 0:
             return np.zeros(2)
-        return np.mean([pig.velocity for pig in neighbours], axis=0) - self.velocity
+        desired = np.mean([pig.velocity for pig in neighbours], axis=0) - self.velocity
+        norm = np.linalg.norm(desired)
+        return desired / norm if norm > 0 else np.zeros(2)
     
 
     def cohesion(self, neighbours): #steers the pigeon toward the average position (center of the nearby group) so birds don't get isolated
         if len(neighbours) == 0:
             return np.zeros(2)
-        return np.mean([pig.position for pig in neighbours], axis=0) - self.position
+        desired = np.mean([pig.position for pig in neighbours], axis=0) - self.position
+        norm = np.linalg.norm(desired)
+        return desired / norm if norm > 0 else np.zeros(2)
 
 
     def compute_acceleration(self, world):
